@@ -828,8 +828,8 @@ async function submitOrder2(e){
   const o={no,createdAt:new Date().toISOString(),mode:omode,items:L.map(l=>({id:l.p.id,n:l.p.n,q:l.q,u:l.p.u,price:l.price,m:l.md==='wholesale'?'w':'r'})),sub,disc,total,coupon:cd?cpn.code:'',cdisc:cd,
     name:$('f-name').value,phone:$('f-phone').value,way:$('f-way').value,addr:$('f-addr').value,note:$('f-note').value,status:'new'};
   let saved=false,cpnUsed=false;
-  if(sb&&UID){try{const{data:rn,error}=await sb.rpc('place_order',{p_uid:UID,p_data:o});if(!error){saved=true;if(typeof rn==='string'&&rn)o.no=rn}else if(/coupon used/.test(error.message||''))cpnUsed=true}catch(err){}}
-  if(cpnUsed){cpn=null;renderCart();const r0=$('result');r0.textContent='';r0.append(h('p',{class:'warn',role:'alert'},'كود الخصم ده اتستخدم قبل كده على رقمك أو جهازك. اتشال من الطلب. راجع الإجمالي وابعت الطلب تاني.'));return}
+  if(sb&&UID){try{const{data:rn,error}=await sb.rpc('place_order',{p_uid:UID,p_data:o});if(!error){saved=true;if(typeof rn==='string'&&rn)o.no=rn}else if(/coupon (used|invalid)/.test(error.message||''))cpnUsed=/used/.test(error.message)?1:2}catch(err){}}
+  if(cpnUsed){cpn=null;renderCart();const r0=$('result');r0.textContent='';r0.append(h('p',{class:'warn',role:'alert'},(cpnUsed===2?'كود الخصم ده مش شغال دلوقتي (اتحذف أو انتهى أو الطلب أقل من حده الأدنى). اتشال من الطلب. راجع الإجمالي وابعت الطلب تاني.':'كود الخصم ده اتستخدم قبل كده على رقمك أو جهازك. اتشال من الطلب. راجع الإجمالي وابعت الطلب تاني.')));return}
   const mkT=()=>`طلب جديد رقم ${o.no} من موقع ${BRAND} (${MODE_AR(o.mode)})\n`+L.map(l=>`- ${l.p.n} × ${l.q} ${l.p.u} = ${money(l.sub)}${o.mode==='mixed'?(l.md==='wholesale'?' (جملة)':' (قطاعي)'):''}`).join('\n')+
    (disc?`\nخصم الجملة: ${money(disc)}`:'')+(cd?`\nكود خصم ${cpn.code}: ${money(cd)}`:'')+`\nالإجمالي: ${money(total)}\n\nالاسم: ${o.name}\nالموبايل: ${o.phone}\nالاستلام: ${o.way}\nالعنوان: ${o.addr||'-'}\nملاحظات: ${o.note||'-'}`;
   const t=mkT();
@@ -1128,12 +1128,12 @@ function adminToDo(pane){
     pane.append(h('h3',{class:'tdh'+(g==='متأخر'?' late':''),style:'margin:16px 0 8px'},g+' ',h('span',{class:'pill'},ar(rows.length))));
     rows.forEach(o=>{
       const x=ts(o),cur=o.status||'new';
-      const when=x===Infinity?'الطلبات المفتوحة':new Date(x).toLocaleString('ar-EG',{weekday:'long',day:'numeric',month:'long',hour:'numeric',minute:'2-digit'});
+      const when=x===Infinity?'وصل '+new Date(o.createdAt).toLocaleString('ar-EG',{weekday:'long',day:'numeric',month:'long',hour:'numeric',minute:'2-digit'}):new Date(x).toLocaleString('ar-EG',{weekday:'long',day:'numeric',month:'long',hour:'numeric',minute:'2-digit'});
       pane.append(h('div',{class:'tdc'+(g==='متأخر'?' late':'')+(cur==='prep'?' prep':'')},
-        h('div',{class:'tdt'},h('b',{class:'tdw'},when),h('span',{class:'pill'},cur==='prep'?'جاري التحضير':'جديد')),
+        h('div',{class:'tdt'},h('b',{class:'tdw'},when),h('span',{},h('span',{class:'pill'},MODE_AR(o.mode)),' ',h('span',{class:'pill'},cur==='prep'?'جاري التحضير':'جديد'))),
         o.check&&o.check.ok===false?h('div',{class:'warnbox'},'تنبيه: الأسعار في الطلب مش مطابقة لأسعار المنتجات الحالية (المجموع حسب السيرفر: '+money(o.check.server_sub)+'). راجع الطلب مع الزبون قبل التحضير.'):null,
         h('div',{class:'tdn'},h('b',{dir:'ltr'},'#'+o.no),h('span',{},o.name||'-')),
-        h('ul',{class:'tdi'},...(o.items||[]).map(i=>h('li',{},h('b',{},ar(i.q)+' '+i.u),' '+i.n))),
+        h('ul',{class:'tdi'},...(o.items||[]).map(i=>h('li',{},h('b',{},ar(i.q)+' '+i.u),' '+i.n+(o.mode==='mixed'?(i.m==='w'?' (جملة)':' (قطاعي)'):'')))),
         o.note?h('p',{class:'hint',style:'margin:4px 0'},'ملاحظات: '+o.note):null,
         h('div',{class:'acts',style:'margin:8px 0 0'},
           cur==='new'?h('button',{class:'sm pri',type:'button',onclick:()=>setStatus(o,'prep')},'ابدأ التحضير'):null,
@@ -2024,19 +2024,48 @@ function ideasEditor(pane){
 }
 function couponsEditor(pane){
   if(!window.__cpLoaded&&window.loadCoupons){window.__cpLoaded=1;window.loadCoupons().then(function(){renderAdmin()})}
-  if(!cpDraft)cpDraft=COUP.map(x=>({...x}));const L=cpDraft,msg=h('span',{class:'hint'});
-  const box=h('div',{class:'card2',style:'margin-top:20px;max-width:620px'},h('h3',{},'أكواد الخصم والعروض'),h('p',{class:'hint'},'الزبون بيكتب الكود في السلة. الخصم نسبة ٪ أو مبلغ ثابت، وممكن تحدد حد أدنى للطلب وتاريخ انتهاء.'));
+  if(!cpDraft)cpDraft=COUP.map(x=>({...x}));const L=cpDraft,msg=h('span',{class:'hint',role:'status'});
+  msg.textContent=window.__cpMsg||'';window.__cpMsg='';
+  const usedN=code=>typeof ORD==='undefined'?0:ORD.filter(o=>String(o.coupon||'').toUpperCase()===code&&o.status!=='cancel').length;
+  const clean=c=>({code:c.code,type:c.type==='amt'?'amt':'pct',val:+c.val||0,min:+c.min||0,exp:c.exp||'',on:c.on!==false});
+  const dirty=()=>JSON.stringify(L.filter(c=>c.code).map(clean))!==JSON.stringify(COUP.map(clean));
+  const touch=()=>{msg.textContent=dirty()?'فيه تعديلات لسه ماتحفظتش. اضغط "حفظ الأكواد".':''};
+  const persist=async list=>{const sv=await sb.from('private_config').upsert({key:'coupons',value:{list},updated_at:new Date().toISOString()});if(sv.error)throw sv.error;COUP=list};
+  const box=h('div',{class:'card2',style:'margin-top:20px;max-width:620px'},h('h3',{},'أكواد الخصم والعروض'),
+    h('p',{class:'hint'},'الزبون بيكتب الكود في السلة. كل كود بيشتغل مرة واحدة بس لكل عميل (حسب رقم موبايله أو جهازه). أي تعديل مش بيتطبق على الموقع إلا بعد ما تضغط "حفظ الأكواد". الحذف بيتطبق فورًا.'));
+  const fld=(label,el,hint)=>h('label',{style:'display:grid;gap:3px;font-size:.88rem'},h('span',{style:'font-weight:700'},label),el,hint?h('small',{class:'hint'},hint):null);
+  if(!L.length)box.append(h('p',{class:'hint'},'مفيش أكواد دلوقتي. اضغط "+ كود جديد".'));
   L.forEach((c,i)=>{
-    const code=h('input',{value:c.code||'',placeholder:'الكود',dir:'ltr'});code.oninput=()=>{c.code=code.value.trim().toUpperCase()};
-    const type=selEl([['pct','نسبة ٪'],['amt','مبلغ ثابت']],c.type||'pct',e=>{c.type=e.target.value});
-    const val=numIn(c.val??'','القيمة');val.oninput=()=>{c.val=+val.value||0};
-    const min=numIn(c.min??'','حد أدنى للطلب');min.oninput=()=>{c.min=+min.value||0};
-    const exp=h('input',{type:'date',value:c.exp||''});exp.onchange=()=>{c.exp=exp.value};
-    const on=selEl([['1','شغال'],['0','متوقف']],c.on===false?'0':'1',e=>{c.on=e.target.value==='1'});
-    box.append(h('div',{class:'ord',style:'padding:10px;display:grid;gap:6px;margin-bottom:8px'},code,h('div',{class:'fields'},type,val),h('div',{class:'fields'},min,exp),h('div',{class:'acts'},on,delBtn(()=>{L.splice(i,1);renderAdmin()}))));
+    const prev=h('div',{class:'hint',style:'font-weight:700'});
+    const upd=()=>{prev.textContent=c.code?('الزبون يكتب '+c.code+' ويخصم '+(c.type==='amt'?(+c.val||0)+' جنيه':(+c.val||0)+'٪ من الطلب')+((+c.min)?' على الطلبات من '+c.min+' جنيه فأكتر':' على أي طلب')+(c.exp?' لحد '+c.exp:'')+(c.on===false?' (متوقف دلوقتي)':'')):'اكتب الكود الأول'};
+    const code=h('input',{value:c.code||'',placeholder:'مثال: HELLO10',dir:'ltr',maxlength:30});code.oninput=()=>{c.code=code.value.trim().toUpperCase().replace(/\s+/g,'');upd();touch()};
+    const type=selEl([['pct','نسبة ٪ من الطلب'],['amt','مبلغ ثابت بالجنيه']],c.type==='amt'?'amt':'pct',e=>{c.type=e.target.value;upd();touch()});
+    const val=numIn(c.val??'','مثال: 10');val.oninput=()=>{c.val=+val.value||0;upd();touch()};
+    const min=numIn(c.min??'','٠ = من غير حد');min.oninput=()=>{c.min=+min.value||0;upd();touch()};
+    const exp=h('input',{type:'date',value:c.exp||''});exp.onchange=()=>{c.exp=exp.value;upd();touch()};
+    const on=selEl([['1','شغال'],['0','متوقف']],c.on===false?'0':'1',e=>{c.on=e.target.value==='1';upd();touch()});
+    upd();
+    box.append(h('div',{class:'ord',style:'padding:10px;display:grid;gap:8px;margin-bottom:10px'},
+      fld('الكود (اللي الزبون هيكتبه)',code),
+      h('div',{class:'fields'},fld('نوع الخصم',type),fld('قيمة الخصم',val,'النسبة أو الجنيه حسب النوع')),
+      h('div',{class:'fields'},fld('أقل قيمة للطلب',min,'الكود مش بيشتغل لو الطلب أقل منها'),fld('ينتهي يوم',exp,'سيبه فاضي لو مفتوح')),
+      prev,
+      h('div',{class:'hint'},c.code&&COUP.some(x=>x.code===c.code)?'اتستخدم '+usedN(c.code)+' مرة':'كود جديد لسه ماتحفظش'),
+      h('div',{class:'acts'},fld('الحالة',on),delBtn(async()=>{
+        const cd=c.code;L.splice(i,1);
+        if(cd&&COUP.some(x=>x.code===cd)){try{await persist(COUP.filter(x=>x.code!==cd));window.__cpMsg='اتحذف الكود '+cd+' واتشال من الموقع.'}catch(e){window.__cpMsg='ماتحذفش من السيرفر: '+((e&&e.message)||'')}}
+        renderAdmin()}))));
   });
-  box.append(h('div',{class:'acts'},h('button',{class:'sm',onclick:()=>{L.push({code:'',type:'pct',val:10,min:0,on:true});renderAdmin()}},'+ كود جديد'),
-    h('button',{class:'sm pri',onclick:async()=>{try{const list=L.filter(c=>c.code);const sv=await sb.from('private_config').upsert({key:'coupons',value:{list},updated_at:new Date().toISOString()});if(sv.error)throw sv.error;COUP=list;cpDraft=null;msg.textContent='اتحفظ'}catch(e){msg.textContent='ماتحفظش'}}},'حفظ الأكواد'),msg));
+  box.append(h('div',{class:'acts'},h('button',{class:'sm',type:'button',onclick:()=>{L.push({code:'',type:'pct',val:10,min:0,on:true});renderAdmin()}},'+ كود جديد'),
+    h('button',{class:'sm pri',type:'button',onclick:async()=>{
+      const list=[],seen=new Set();
+      for(const c of L){if(!c.code)continue;
+        if(c.code.length<2){msg.textContent='الكود لازم يكون حرفين على الأقل.';return}
+        if(seen.has(c.code)){msg.textContent='الكود '+c.code+' مكرر.';return}seen.add(c.code);
+        if(!(+c.val>0)){msg.textContent='اكتب قيمة الخصم لكود '+c.code+'.';return}
+        if(c.type!=='amt'&&+c.val>100){msg.textContent='النسبة لكود '+c.code+' مينفعش تعدّي ١٠٠٪.';return}
+        list.push(clean(c))}
+      try{await persist(list);cpDraft=null;window.__cpMsg='اتحفظت الأكواد ('+list.length+') واشتغلت على الموقع.';renderAdmin()}catch(e){msg.textContent='ماتحفظش: '+((e&&e.message)||'مشكلة في الاتصال')}}},'حفظ الأكواد'),msg));
   pane.append(box);
 }
 function repliesEditor(pane){
@@ -2245,6 +2274,7 @@ adminStart();
 .hntoast{position:fixed;z-index:120;inset-inline:16px;bottom:calc(76px + env(safe-area-inset-bottom,0px));margin-inline:auto;width:fit-content;max-width:min(92vw,460px);background:var(--navy,#1f3c5e);color:#fff;padding:12px 16px;border-radius:12px;box-shadow:var(--shadow);font-weight:600}
 @media (prefers-reduced-motion:reduce){.buy,.ocode{animation:none}}
 </style>
+<style id="v5Css">.admin>header{justify-content:flex-start;gap:8px;flex-wrap:wrap}.admin>header h2{margin-inline-end:auto}#pane a:not(.sm):not(.btn){display:inline-block;padding-block:8px}</style>
 <script>
 (function(){
  try{if('serviceWorker' in navigator&&/^https?:/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(function(){})}catch(e){}
