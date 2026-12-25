@@ -472,6 +472,17 @@ img.fx.ld{opacity:1;transform:none}
 .mtabs button{border:0;background:transparent;color:var(--fg);padding:9px 22px;border-radius:999px;font-weight:700;font-size:1.05rem;transition:background .3s,color .3s}
 .mtabs button[aria-selected="true"]{background:var(--accent);color:var(--on-accent)}
 .cat{margin-bottom:20px}
+
+body.adminonly>.ied:not(#q1):not(#q2):not(#q3),.ied{display:flex!important}
+.ied{position:fixed;inset:0;z-index:100000;background:rgba(8,16,30,.78);align-items:center;justify-content:center;padding:12px;overflow:auto}
+.ied .box{background:var(--surface,#fff);color:var(--fg,#1f3c5e);border-radius:16px;padding:14px;width:min(420px,100%);display:grid;gap:10px;max-height:100%;overflow:auto}
+.ied h3{margin:0;font-size:1.05rem}
+.ied .stage{justify-self:center;border-radius:12px;overflow:hidden;background:#222;touch-action:none;cursor:grab;max-width:100%}
+.ied canvas{display:block;max-width:100%}
+.ied .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.ied .row label{font-size:.85rem;min-width:62px}
+.ied .row input[type=range]{flex:1;min-width:120px}
+.ied .sm.on{background:var(--accent);color:var(--on-accent,#fff);border-color:transparent}
 .tile.ideas{background:#fff;aspect-ratio:3/2;max-height:420px;border:1px solid var(--line)}
 .tile.ideas img{object-fit:contain}
 .tile.ideas::after{display:none}
@@ -706,13 +717,14 @@ function cardHTML(p,i){
     <button class="add" data-add="${esc(p.id)}">أضف للسلة</button></div></article>`;
 }
 const tierNote=()=>`طلب الجملة له حد أدنى لكل صنف وبيتضاف تلقائي لما تضغط "أضف".${+S.p1?` خصم ${ar(S.p1)}٪ من ${ar(S.t1)} جنيه،`:''}${+S.p2?` و${ar(S.p2)}٪ من ${ar(S.t2)} جنيه.`:''}`;
-const catIds=()=>['east','west',...Object.keys(CATS).filter(k=>CATS[k].custom),'ideas'];
+let GONE=[];
+const catIds=()=>['east','west',...Object.keys(CATS).filter(k=>CATS[k].custom),'ideas'].filter(k=>!GONE.includes(k));
 const prodCats=()=>catIds();
 const catCount=c=>prods().filter(x=>x.c===c).length;
 let view='home';
 function viewRoute(){
   const hs=location.hash.slice(1),was=view;
-  view=(hs&&Object.prototype.hasOwnProperty.call(CATS,hs))?hs:'home';
+  view=(hs&&Object.prototype.hasOwnProperty.call(CATS,hs)&&catIds().includes(hs))?hs:'home';
   document.body.dataset.view=view==='home'?'home':'cat';
   $('catpage').hidden=view==='home';
   renderGrid();
@@ -1082,8 +1094,9 @@ function adminProducts(pane){
   const pq=h('input',{type:'search',class:'oq',placeholder:'البحث عن منتج...',value:PF.q,'aria-label':'بحث في المنتجات'});
   pq.addEventListener('input',()=>{PF.q=pq.value;PF.pg=1;clearTimeout(pq._t);pq._t=setTimeout(()=>{renderAdmin();const n=$('pane').querySelector('.oq');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length)}},250)});
   const sw=h('label',{class:'psearch'});const si=h('span',{class:'si'});si.innerHTML=PIC.search;sw.append(si,pq);pane.append(sw);
-  if(PF.c!=='ideas'&&!NEWP)pane.append(h('button',{class:'sm pri',style:'width:100%;padding:12px',onclick:()=>{
-    NEWP={id:'p'+Date.now().toString(36),n:'',c:prodCats().includes(PF.c)?PF.c:'east',i:'tray',d:'',u:'كيلو',r:100,w:80,m:5,o:(DBP||[]).length+1,hidden:false};renderAdmin();setTimeout(()=>{const n=document.querySelector('.prow.newp');if(n){n.scrollIntoView({block:'center'});const i=n.querySelector('input:not([type=file])');if(i)i.focus()}},60)
+  if(!prodCats().length)pane.append(h('p',{class:'hint',style:'margin:8px 0'},'مفيش أقسام. ضيف قسم من «إدارة الأقسام» فوق الأول، وبعدين ضيف المنتجات.'));
+  else if(PF.c!=='ideas'&&!NEWP)pane.append(h('button',{class:'sm pri',style:'width:100%;padding:12px',onclick:()=>{
+    NEWP={id:'p'+Date.now().toString(36),n:'',c:prodCats().includes(PF.c)?PF.c:(prodCats()[0]||'east'),i:'tray',d:'',u:'كيلو',r:100,w:80,m:5,o:(DBP||[]).length+1,hidden:false};renderAdmin();setTimeout(()=>{const n=document.querySelector('.prow.newp');if(n){n.scrollIntoView({block:'center'});const i=n.querySelector('input:not([type=file])');if(i)i.focus()}},60)
   }},'+ إضافة منتج'));
   if(!assets)pane.append(h('p',{class:'hint'},'رفع الصور متاح بس لصاحب الموقع أو المحرر.'));
   const pn=normAr(PF.q);
@@ -1097,7 +1110,7 @@ function adminProducts(pane){
     file.onchange=async()=>{const x=file.files[0];if(!x)return;say('بيترفع...');
       try{const blob=await shrink(x);const up=await assets.upload(blob,{type:blob.type});
         if(isNew){p.photo=up.id;photoBox.innerHTML=thumb(p);say('اترفعت. اضغط حفظ ونشر')}else{await db.doc('products/'+p.id).update({photo:up.id});say('اتحفظت الصورة',2500)}}
-      catch(err){say('ماقدرناش نرفع الصورة ('+(err&&err.code||'خطأ')+')')}};
+      catch(err){if(err&&err.message==='cancel'){say('اتلغى',2000);return}say('ماقدرناش نرفع الصورة ('+(err&&err.code||'خطأ')+')')}};
     const read=()=>({n:f.n.value.trim(),c:f.c.value,u:f.u.value,r:+f.r.value||0,w:+f.w.value||0,m:Math.max(1,+f.m.value||1),d:f.d.value,hidden:f.hidden.value==='hide'});
     const row=h('div',{class:'prow'+(isNew?' newp':'')},h('div',{},photoBox),
       h('div',{class:'fields'},
@@ -1149,10 +1162,71 @@ function adminProducts(pane){
   vis.forEach(p=>pane.append(EDITP.has(p.id)?h('div',{class:'pedit'},h('button',{class:'sm',type:'button',onclick:()=>{EDITP.delete(p.id);PDIRTY=false;renderAdmin()}},'إغلاق التعديل'),prodRow(p,false)):prodCard(p)));
   realPane.append(pane);
 }
+
+function imgEditor(file){
+  return new Promise(async(resolve,reject)=>{
+    let bm;try{bm=await createImageBitmap(file)}catch(e){resolve(null);return}
+    const MAXO=1200;let rot=0,zoom=1,px=0,py=0,asp='o',bri=100,con=100;
+    const ov=document.createElement('div');ov.className='ied';ov.setAttribute('role','dialog');ov.setAttribute('aria-label','تعديل الصورة');
+    const box=document.createElement('div');box.className='box';ov.append(box);
+    const stage=document.createElement('div');stage.className='stage';const cv=document.createElement('canvas');stage.append(cv);
+    const btn=(t,fn,cls)=>{const b=document.createElement('button');b.type='button';b.className='sm'+(cls?' '+cls:'');b.textContent=t;b.onclick=fn;return b};
+    const rng=(min,max,val,fn)=>{const r=document.createElement('input');r.type='range';r.min=min;r.max=max;r.step=(max-min)>10?1:0.05;r.value=val;r.oninput=()=>{fn(+r.value);draw()};return r};
+    const dims=()=>rot%2?[bm.height,bm.width]:[bm.width,bm.height];
+    const ratio=()=>{if(asp==='o'){const[w,h]=dims();return w/h}return asp};
+    function size(max){const r=ratio();return r>=1?[max,Math.max(1,Math.round(max/r))]:[Math.max(1,Math.round(max*r)),max]}
+    function paint(c,W,H){
+      const x=c.getContext('2d');c.width=W;c.height=H;const[sw,sh]=dims();const s=Math.max(W/sw,H/sh)*zoom;
+      const mx=Math.max(0,(sw*s-W)/2),my=Math.max(0,(sh*s-H)/2);
+      const ox=Math.max(-mx,Math.min(mx,px*W)),oy=Math.max(-my,Math.min(my,py*H));
+      x.fillStyle='#fff';x.fillRect(0,0,W,H);
+      x.save();x.translate(W/2+ox,H/2+oy);x.rotate(rot*Math.PI/2);x.scale(s,s);x.drawImage(bm,-bm.width/2,-bm.height/2);x.restore();
+      if(bri!==100||con!==100){const d=x.getImageData(0,0,W,H),a=d.data,b=bri/100,k=con/100;
+        for(let i=0;i<a.length;i+=4){for(let j=0;j<3;j++){let v=a[i+j]*b;v=(v-128)*k+128;a[i+j]=v<0?0:v>255?255:v}}x.putImageData(d,0,0)}
+      return[mx,my];
+    }
+    function draw(){const avail=Math.min(380,window.innerWidth-60);const r=ratio();let W=avail,H=Math.round(W/r);if(H>340){H=340;W=Math.round(H*r)}paint(cv,W,H)}
+    let drag=null;
+    stage.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,px,py};try{stage.setPointerCapture(e.pointerId)}catch(_){}stage.style.cursor='grabbing'});
+    stage.addEventListener('pointermove',e=>{if(!drag)return;px=drag.px+(e.clientX-drag.x)/cv.width;py=drag.py+(e.clientY-drag.y)/cv.height;draw()});
+    const end=()=>{drag=null;stage.style.cursor='grab'};stage.addEventListener('pointerup',end);stage.addEventListener('pointercancel',end);
+    stage.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(1,Math.min(4,zoom*(e.deltaY<0?1.08:0.93)));zr.value=zoom;draw()},{passive:false});
+    const zr=rng(1,4,1,v=>{zoom=v});
+    const aspRow=document.createElement('div');aspRow.className='row';
+    const ASPS=[['الأصلي','o'],['مربع','1'],['٤:٣',4/3],['٣:٤',3/4],['١٦:٩',16/9]];
+    const abtn=ASPS.map(([t])=>btn(t,null));
+    const refreshAsp=()=>abtn.forEach((b,i)=>b.classList.toggle('on',String(ASPS[i][1]==='1'?1:ASPS[i][1])===String(asp)));
+    abtn.forEach((b,i)=>{b.onclick=()=>{asp=ASPS[i][1]==='1'?1:ASPS[i][1];px=py=0;refreshAsp();draw()}});
+    aspRow.append(...abtn);refreshAsp();
+    const rotRow=document.createElement('div');rotRow.className='row';
+    rotRow.append(btn('↺ لفّ شمال',()=>{rot=(rot+3)%4;px=py=0;draw()}),btn('↻ لفّ يمين',()=>{rot=(rot+1)%4;px=py=0;draw()}),
+      btn('رجّع الأصل',()=>{rot=0;zoom=1;px=py=0;bri=100;con=100;asp='o';zr.value=1;br.value=100;cr.value=100;refreshAsp();draw()}));
+    const br=rng(50,150,100,v=>{bri=v}),cr=rng(50,150,100,v=>{con=v});
+    const lab=(t,el)=>{const r=document.createElement('div');r.className='row';const l=document.createElement('label');l.textContent=t;r.append(l,el);return r};
+    const h3=document.createElement('h3');h3.textContent='عدّل الصورة قبل الحفظ';
+    const hint=document.createElement('p');hint.className='hint';hint.style.margin='0';hint.textContent='اسحب الصورة عشان تحركها، وكبّر من الشريط.';
+    const act=document.createElement('div');act.className='row';
+    const close=v=>{document.removeEventListener('keydown',kd,true);ov.remove();try{bm.close&&bm.close()}catch(_){}};
+    const done=btn('تمام، استخدم الصورة',async()=>{
+      done.disabled=true;
+      try{const[W,H]=size(MAXO);const oc=document.createElement('canvas');paint(oc,W,H);
+        const blob=await new Promise((res,rej)=>oc.toBlob(b=>b?res(b):rej(new Error('blob')),'image/jpeg',.85));close();resolve(blob)}
+      catch(e){close();reject(e)}},'pri');
+    const cancel=btn('إلغاء',()=>{close();reject(new Error('cancel'))});
+    const kd=e=>{if(e.key==='Escape'){e.stopPropagation();cancel.click()}};document.addEventListener('keydown',kd,true);
+    act.append(done,cancel);
+    box.append(h3,hint,stage,lab('الشكل',aspRow),rotRow,lab('تكبير',zr),lab('السطوع',br),lab('التباين',cr),act);
+    document.body.append(ov);draw();done.focus();
+  });
+}
 async function shrink(file){
+  if(!file||!/^image\//.test(file.type||'image/'))return file;
+  const edited=await imgEditor(file);
+  if(edited)return edited;
   try{const bm=await createImageBitmap(file);const k=Math.min(1,1200/Math.max(bm.width,bm.height));const c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);c.getContext('2d').drawImage(bm,0,0,c.width,c.height);
     return await new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(),'image/jpeg',.85))}catch(e){return file}
 }
+document.addEventListener('change',e=>{const t=e.target;if(t&&t.type==='file')setTimeout(()=>{try{t.value=''}catch(_){}},60)});
 async function mutOrder(o,fn){
   if(!fn){await sb.from('orders').delete().eq('id',o._id);loadOrders();return}
   const{_id,_uid,...data}=o;fn(data);await sb.from('orders').update({data}).eq('id',_id);loadOrders();
@@ -1794,7 +1868,7 @@ function reviewsEditor(pane){
 }
 function extraPhotosBtn(p){
   const fi=h('input',{type:'file',accept:'image/*',hidden:true}),st=h('span',{class:'hint'});
-  fi.onchange=async()=>{const f=fi.files[0];if(!f)return;st.textContent='بيترفع...';try{const blob=await shrink(f);const up=await assets.upload(blob,{type:blob.type});await db.doc('products/'+p.id).update({photos:[...(p.photos||[]),up.id]});st.textContent='اتضافت'}catch(e){st.textContent='الرفع فشل'}};
+  fi.onchange=async()=>{const f=fi.files[0];if(!f)return;st.textContent='بيترفع...';try{const blob=await shrink(f);const up=await assets.upload(blob,{type:blob.type});await db.doc('products/'+p.id).update({photos:[...(p.photos||[]),up.id]});st.textContent='اتضافت'}catch(e){st.textContent=e&&e.message==='cancel'?'اتلغى':'الرفع فشل'}};
   const n=(p.photos||[]).length;
   return h('span',{style:'display:contents'},h('button',{class:'sm',type:'button',onclick:()=>fi.click()},'+ صورة إضافية'+(n?' ('+ar(n)+')':'')),fi,
     n?h('button',{class:'sm',type:'button',onclick:async()=>{await db.doc('products/'+p.id).update({photos:[]})}},'مسح الإضافية'):null,st);
@@ -1892,7 +1966,7 @@ const DEF_IDEAS=IDEAS.map(x=>({...x}));
 const replies=()=>Array.isArray(REPL)&&REPL.length?REPL:DEF_REPL;
 let LAYOUT={};
 function applyLayout(d){
-  d=d||{};LAYOUT=d;
+  d=d||{};LAYOUT=d;GONE=Array.isArray(d.gone)?d.gone.filter(k=>k==='east'||k==='west'||k==='ideas'):[];
   ['east','west','ideas'].forEach(c=>{if(d.titles&&d.titles[c])CATS[c].t=d.titles[c];if(d.covers&&d.covers[c])CATS[c].img=d.covers[c]});
   Object.keys(CATS).forEach(k=>{if(CATS[k].custom)delete CATS[k]});
   (Array.isArray(d.cats)?d.cats:[]).forEach(c=>{if(c&&c.id&&c.t&&!CATS[c.id])CATS[c.id]={t:c.t,img:c.img||CATS.east.img,custom:true}});
@@ -2093,7 +2167,7 @@ function imgPicker(cur,onSet,label){
   const img=h('img',{src:cur||'',alt:'',style:'width:72px;height:54px;object-fit:cover;border-radius:8px;border:1px solid var(--line)'}),st=h('span',{class:'hint'});
   const fi=h('input',{type:'file',accept:'image/*',hidden:true});
   fi.onchange=async()=>{const f=fi.files[0];if(!f)return;if(!assets){st.textContent='رفع الصور مش متاح';return}st.textContent='جاري الرفع...';
-    try{const blob=await shrink(f);const up=await assets.upload(blob,{type:blob.type});const u=imgUrlOf(up);img.src=u;onSet(u);st.textContent='اترفعت. اضغط حفظ'}catch(e){st.textContent='الرفع فشل'}};
+    try{const blob=await shrink(f);const up=await assets.upload(blob,{type:blob.type});const u=imgUrlOf(up);img.src=u;onSet(u);st.textContent='اترفعت. اضغط حفظ'}catch(e){st.textContent=e&&e.message==='cancel'?'اتلغى':'الرفع فشل'}};
   return h('div',{class:'acts',style:'align-items:center'},img,h('button',{type:'button',class:'sm',onclick:()=>fi.click()},label||'تغيير الصورة'),fi,st);
 }
 function curCats(){return{titles:{east:CATS.east.t,west:CATS.west.t,ideas:CATS.ideas.t},covers:{east:CATS.east.img,west:CATS.west.img,ideas:CATS.ideas.img},cats:Object.keys(CATS).filter(k=>CATS[k].custom).map(k=>({id:k,t:CATS[k].t,img:CATS[k].img}))}}
@@ -2110,16 +2184,22 @@ function layoutEditor(pane){
     try{const cats=[...(Array.isArray(LAYOUT.cats)?LAYOUT.cats.map(c=>({...c})):[]),{id:'k'+Date.now().toString(36),t:n,img:CATS.east.img}];
       const nd={...JSON.parse(JSON.stringify(LAYOUT)),cats};await db.doc('settings/layout').set(nd);applyLayout(nd);renderGrid();lyDraft=null;PDIRTY=false;PF.c=cats[cats.length-1].id;renderAdmin()}
     catch(err){msg.textContent='ماتضافش ('+(err&&err.code||'خطأ')+')'}b.disabled=false}},'إضافة القسم')));
-  ['east','west'].forEach(c=>{const ti=h('input',{value:L.titles[c]||''});ti.oninput=()=>{L.titles[c]=ti.value};
-    box.append(h('div',{style:'display:grid;gap:6px;margin:10px 0;padding-top:10px;border-top:1px dashed var(--line)'},h('b',{},names[c]),ti,imgPicker(L.covers[c],u=>{L.covers[c]=u},'تغيير الغلاف')))});
+  const baseBlock=c=>{const ti=h('input',{value:L.titles[c]||''});ti.oninput=()=>{L.titles[c]=ti.value};
+    const used=(DBP||[]).filter(p=>p.c===c).length;
+    box.append(h('div',{style:'display:grid;gap:6px;margin:10px 0;padding-top:10px;border-top:1px dashed var(--line)'},h('b',{},names[c]+(used?' ('+ar(used)+' صنف)':'')),ti,imgPicker(L.covers[c],u=>{L.covers[c]=u},'تغيير الغلاف'),
+      h('div',{class:'acts'},used?h('span',{class:'hint'},'ماينفعش يتمسح لأن فيه '+ar(used)+' صنف (حتى المخفي). انقل الأصناف لقسم تاني أو امسحها الأول.'):delBtn(async()=>{
+        try{const nd={...JSON.parse(JSON.stringify(LAYOUT)),gone:[...GONE.filter(x=>x!==c),c]};await db.doc('settings/layout').set(nd);applyLayout(nd);if(PF.c===c)PF.c='all';window.__lyOpen=true;renderGrid();renderAdmin()}
+        catch(err){msg.textContent='القسم ماتمسحش ('+(err&&err.code||'خطأ')+')'}}),h('span',{class:'hint'},used?'':'المسح بيتنفذ فورًا'))))};
+  ['east','west'].filter(c=>!GONE.includes(c)).forEach(baseBlock);
   L.cats.forEach((c,i)=>{const ti=h('input',{value:c.t||'',placeholder:'اسم القسم'});ti.oninput=()=>{c.t=ti.value};
     const used=(DBP||[]).filter(p=>p.c===c.id).length;
     box.append(h('div',{style:'display:grid;gap:6px;margin:10px 0;padding-top:10px;border-top:1px dashed var(--line)'},h('b',{},'قسم مضاف'+(used?' ('+ar(used)+' صنف)':'')),ti,imgPicker(c.img,u=>{c.img=u},'غلاف القسم'),
       h('div',{class:'acts'},used?h('span',{class:'hint'},'ماينفعش يتمسح لأن فيه '+ar(used)+' صنف (حتى المخفي). انقل الأصناف لقسم تاني أو امسحها الأول.'):delBtn(async()=>{
       try{const cats=(Array.isArray(LAYOUT.cats)?LAYOUT.cats:[]).filter(x=>x.id!==c.id);const nd={...JSON.parse(JSON.stringify(LAYOUT)),cats};await db.doc('settings/layout').set(nd);applyLayout(nd);L.cats.splice(i,1);if(PF.c===c.id)PF.c='all';window.__lyOpen=true;renderGrid();renderAdmin()}
       catch(err){msg.textContent='القسم ماتمسحش ('+(err&&err.code||'خطأ')+')'}}),h('span',{class:'hint'},used?'':'المسح بيتنفذ فورًا'))))});
-  const it=h('input',{value:L.titles.ideas||''});it.oninput=()=>{L.titles.ideas=it.value};
-  box.append(h('div',{style:'display:grid;gap:6px;margin:10px 0;padding-top:10px;border-top:1px dashed var(--line)'},h('b',{},names.ideas),it,imgPicker(L.covers.ideas,u=>{L.covers.ideas=u},'تغيير الغلاف')));
+  if(!GONE.includes('ideas'))baseBlock('ideas');
+  if(GONE.length)box.append(h('div',{style:'margin:10px 0;padding-top:10px;border-top:1px dashed var(--line)'},h('b',{},'أقسام اتمسحت'),h('div',{class:'acts',style:'margin-top:6px'},...GONE.map(c=>h('button',{class:'sm',type:'button',onclick:async()=>{
+    try{const nd={...JSON.parse(JSON.stringify(LAYOUT)),gone:GONE.filter(x=>x!==c)};await db.doc('settings/layout').set(nd);applyLayout(nd);window.__lyOpen=true;renderGrid();renderAdmin()}catch(err){msg.textContent='ماترجعش ('+(err&&err.code||'خطأ')+')'}}},'رجّع «'+(L.titles[c]||names[c])+'»'))))); 
   box.append(h('div',{class:'acts'},
     h('button',{class:'sm pri',type:'button',onclick:async()=>{try{await db.doc('settings/layout').set({...JSON.parse(JSON.stringify(LAYOUT)),titles:L.titles,covers:L.covers,cats:L.cats.filter(c=>c.t&&c.t.trim())});lyDraft=null;PDIRTY=false;msg.textContent='اتحفظ'}catch(err){msg.textContent='ماتحفظش ('+(err&&err.code||'خطأ')+')'}}},'حفظ التعديلات'),msg));
   pane.append(box);
