@@ -484,6 +484,17 @@ body.adminonly>.ied:not(#q1):not(#q2):not(#q3),.ied{display:flex!important}
 .ied .row label{font-size:.85rem;min-width:62px}
 .ied .row input[type=range]{flex:1;min-width:120px}
 .ied .sm.on{background:var(--accent);color:var(--on-accent,#fff);border-color:transparent}
+
+.seg2{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:6px;border-radius:20px;background:var(--card,var(--bg));border:1px solid var(--line)}
+.seg2 button{display:flex;align-items:center;justify-content:center;gap:8px;padding:12px 8px;border-radius:15px;border:1px solid transparent;background:transparent;color:var(--fg);font:inherit;font-weight:700;cursor:pointer}
+.seg2 button svg{width:24px;height:24px}
+.seg2 button[aria-pressed=true]{background:var(--accent);color:var(--on-accent,#fff);box-shadow:0 2px 10px var(--shadow)}
+.pca.pca2{grid-template-columns:repeat(2,42px)}
+.cform{display:grid;gap:10px;padding:14px;border:2px solid var(--accent);border-radius:16px;background:var(--card,var(--bg))}
+.cform label{display:grid;gap:4px;font-weight:700;font-size:.9rem}
+.cform .cvr{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.cform .pcph{flex:none}
+.tile .nocov{position:absolute;inset:0;background:linear-gradient(135deg,#1f3c5e,#0b2242 60%,#8a6a1f)}
 .tile.ideas{background:#fff;aspect-ratio:3/2;max-height:420px;border:1px solid var(--line)}
 .tile.ideas img{object-fit:contain}
 .tile.ideas::after{display:none}
@@ -661,7 +672,6 @@ h2.sec::after,.sechead h2::after,section>h2::after{content:"";position:absolute;
     <button data-tab="bk" aria-pressed="false">نسخ وتصدير</button>
     <button data-tab="c" aria-pressed="false">محتوى الموقع</button>
     <button data-tab="s" aria-pressed="false">بيانات التواصل</button>
-    <button data-tab="sys" aria-pressed="false">حالة النظام</button>
   </div>
   <div class="pane" id="pane"></div>
 </section>
@@ -718,8 +728,8 @@ function cardHTML(p,i){
     <button class="add" data-add="${esc(p.id)}">أضف للسلة</button></div></article>`;
 }
 const tierNote=()=>`طلب الجملة له حد أدنى لكل صنف وبيتضاف تلقائي لما تضغط "أضف".${+S.p1?` خصم ${ar(S.p1)}٪ من ${ar(S.t1)} جنيه،`:''}${+S.p2?` و${ar(S.p2)}٪ من ${ar(S.t2)} جنيه.`:''}`;
-let GONE=[];
-const catIds=()=>['east','west',...Object.keys(CATS).filter(k=>CATS[k].custom),'ideas'].filter(k=>!GONE.includes(k));
+let GONE=[],ORDER=[];
+const catIds=()=>{const all=['east','west',...Object.keys(CATS).filter(k=>CATS[k].custom),'ideas'].filter(k=>!GONE.includes(k));const o=ORDER.filter(k=>all.includes(k));return[...o,...all.filter(k=>!o.includes(k))]};
 const prodCats=()=>catIds();
 const catCount=c=>prods().filter(x=>x.c===c).length;
 let view='home';
@@ -740,7 +750,7 @@ function viewRoute(){
 function renderGrid(){
   const list=prods(),cats=catIds().filter(c=>catCount(c)>0);
   $('grid').innerHTML=cats.map(c=>`<a class="tile${c==='ideas'?' ideas':''} rv" href="#${c}" aria-label="${esc(CATS[c].t)}">
-      <img class="fx" src="${CATS[c].img}" alt="" onload="this.classList.add('ld')">
+      ${CATS[c].img?`<img class="fx" src="${CATS[c].img}" alt="" onload="this.classList.add('ld')">`:'<span class="nocov"></span>'}
       <span class="tcap"><b>${esc(CATS[c].t)}</b><small>${ar(catCount(c))} أصناف · اضغط تفتح الصفحة</small></span><i class="chev go" aria-hidden="true"></i></a>`).join('')||'<div class="empty">مفيش منتجات دلوقتي.</div>';
   $('modeNote').hidden=mode!=='wholesale';$('modeNote').textContent=tierNote();
   if(view!=='home'){
@@ -975,7 +985,7 @@ function renderAdmin(){
   if(window.__staff&&!['td','m','p'].includes(tab))tab='td';
   document.querySelectorAll('#tabs button').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.tab===tab);b.hidden=!!(window.__staff&&!['td','m','p'].includes(b.dataset.tab));if(window.__staff&&b.dataset.tab==='p')b.textContent='المنتجات والأسعار';if(window.__staff&&b.dataset.tab==='td')b.textContent='الطلبات والمطلوب تنفيذه'});
   const pane=$('pane');pane.textContent='';
-  ({td:(window.__staff?staffOrders:adminToDo),ov:adminOverviewX,p:(window.__staff?staffProducts:adminProducts),o:adminOrders,m:adminMessages,inv:adminInventory,fin:adminFinance,bk:adminBackupTab,c:adminContent,s:adminSettings,sys:adminSys}[tab]||adminOverview)(pane);
+  ({td:(window.__staff?staffOrders:adminToDo),ov:adminOverviewX,p:(window.__staff?staffProducts:adminProducts),o:adminOrders,m:adminMessages,inv:adminInventory,fin:adminFinance,bk:adminBackupTab,c:adminContent,s:adminSettings}[tab]||adminOverview)(pane);
 }
 
 
@@ -1005,9 +1015,6 @@ async function adminSys(pane){
     box.textContent='';
     if(r.error||!r.data){box.append(h('p',{class:'warnbox'},'ماقدرناش نجيب الحالة. اتأكد إنك داخل بحساب المالك. '+(r.error?r.error.message:'')));return}
     const d=r.data,c=d.counts||{};
-    box.append(h('div',{class:'stats'},st(ar(c.orders)+' ('+ar(c.orders_new)+' جديد)','الطلبات'),st(ar(c.chats)+' ('+ar(c.unread)+' غير مقروء)','المحادثات'),st(ar(+c.products-+c.hidden)+' / '+ar(c.products),'منتجات ظاهرة / الكل'),st(ar(c.finance),'سجلات المالية'),st(ar(c.backups),'نسخ احتياطية')));
-    box.append(h('h3',{style:'margin:18px 0 6px'},'فحص الأمان والنظام'));
-    (d.checks||[]).forEach(k=>box.append(h('div',{class:'orow'},h('b',{},k.k),h('span',{class:'hint'},k.d),ok(k.ok))));
     box.append(h('h3',{style:'margin:18px 0 6px'},'الحسابات المسجّلة'));
     if(!(d.users||[]).length)box.append(h('p',{class:'hint'},'مفيش حسابات. سجّل من صفحة الدخول بإيميل من قائمة الإدارة.'));
     (d.users||[]).forEach(u=>{const me=u.id===d.me;
@@ -1022,14 +1029,11 @@ async function adminSys(pane){
     box.append(h('div',{class:'fields',style:'margin-top:8px'},em,rl),h('div',{class:'acts',style:'margin-top:8px'},h('button',{class:'sm pri',type:'button',onclick:async()=>{const v=em.value.trim().toLowerCase();if(!/^\S+@\S+\.\S+$/.test(v)){say.textContent='اكتب إيميل صح';return}
       const x=await sb.from('admins').upsert({email:v,role:rl.value});say.textContent=x.error?'ماتضافش':'اتضاف. دلوقتي يقدر يسجّل من صفحة الدخول';em.value='';load()}},'إضافة')));
     auditBox(box);
-    box.append(h('h3',{style:'margin:18px 0 6px'},'آخر أحداث الدخول'));
-    if(!(d.events||[]).length)box.append(h('p',{class:'hint'},'مفيش.'));
-    (d.events||[]).forEach(e=>box.append(h('div',{class:'orow'},h('span',{},e.action||''),h('span',{class:'hint',dir:'ltr'},e.who||''),h('span',{class:'hint'},fmt(e.at)))));
     box.append(h('h3',{style:'margin:18px 0 6px'},'مسح بيانات التجربة'),h('p',{class:'hint'},'بيتحفظ نسخة احتياطية الأول تلقائي، وبعدها بيتمسح. الزرار بيحتاج ضغطتين.'),
       h('div',{class:'acts'},
-        ...[['الطلبات','orders'],['المحادثات','chats'],['المالية','finance'],['الكل','all']].map(([l,k])=>two('امسح '+l,async()=>{const x=await sb.rpc('sys_clear_test',{p_what:k});say.textContent=x.error?'ماتمسحش':'اتمسح. النسخة الاحتياطية رقم '+x.data.backup;load()}))));
+        ...[['الطلبات','orders'],['المحادثات','chats'],['المالية','finance'],['الكل','all']].map(([l,k])=>two('امسح '+l,async()=>{const x=await sb.rpc('sys_clear_test',{p_what:k});say.textContent=x.error?'ماتمسحش: '+(x.error.message||''):'اتمسح. النسخة الاحتياطية رقم '+x.data.backup;load()}))));
   }
-  pane.append(h('div',{class:'acts',style:'margin-bottom:10px'},h('h3',{style:'margin:0'},'حالة النظام'),h('button',{class:'sm',type:'button',onclick:()=>{say.textContent='';load()}},'تحديث')),say,box);
+  say.setAttribute('style','position:sticky;top:6px;z-index:5;background:var(--bg);padding:6px 0;margin:0');pane.append(h('h3',{style:'margin:0 0 8px'},'الحسابات والتنظيف وسجل التعديلات'),say,box);
   box.textContent='جاري التحميل...';load();
 }
 function adminOverview(pane){
@@ -1074,12 +1078,81 @@ const PIC={
 };
 const EDITP=window.__editP=window.__editP||new Set();
 function icoBtn(cls,icon,label,fn){const b=h('button',{class:'ib '+cls,type:'button','aria-label':label,title:label,onclick:fn});b.innerHTML=icon;return b}
+
+PIC.up='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>';
+PIC.down='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
+PIC.box='<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/></svg>';
+let PV='prods',CE=null,CED=null;
+async function catSave(mut){
+  const nd=JSON.parse(JSON.stringify(LAYOUT||{}));
+  nd.cats=Array.isArray(nd.cats)?nd.cats:[];nd.titles=nd.titles||{};nd.covers=nd.covers||{};nd.gone=Array.isArray(nd.gone)?nd.gone:[];nd.order=catIds();
+  mut(nd);
+  await db.doc('settings/layout').set(nd);applyLayout(nd);renderGrid();
+}
+function catForm(msg){
+  const isNew=CE==='new',d=CED;
+  const nm=h('input',{value:d.t,placeholder:'اسم القسم (مثلًا: حلويات شرقية)',id:'cat-name',maxlength:60});nm.oninput=()=>{d.t=nm.value};
+  const pv=h('div',{class:'pcph'});const showPv=()=>{pv.innerHTML=d.img?`<img class="fx ld" src="${esc(photoUrl(d.img))}" alt="">`:PIC.grid};showPv();
+  const st=h('span',{class:'hint'}),fi=h('input',{type:'file',accept:'image/*',hidden:true});
+  fi.onchange=async()=>{const f=fi.files[0];if(!f)return;if(!assets){st.textContent='رفع الصور متاح لصاحب الموقع بس';return}st.textContent='جاري الرفع...';
+    try{const blob=await shrink(f);const up=await assets.upload(blob,{type:blob.type});d.img=imgUrlOf(up);showPv();st.textContent='اترفع الغلاف. اضغط حفظ'}catch(e){st.textContent=e&&e.message==='cancel'?'اتلغى':'الرفع فشل'}};
+  const save=h('button',{class:'sm pri',type:'button',onclick:async e=>{
+    const t=d.t.trim();if(!t){msg.textContent='اكتب اسم القسم الأول';nm.focus();return}
+    const b=e.currentTarget;b.disabled=true;
+    try{let nid=null;
+      await catSave(nd=>{
+        if(isNew){nid='k'+Date.now().toString(36);nd.cats.push({id:nid,t,img:d.img||''});nd.order.push(nid)}
+        else if(CATS[CE]&&CATS[CE].custom){const c=nd.cats.find(x=>x.id===CE);if(c){c.t=t;c.img=d.img||''}}
+        else{nd.titles[CE]=t;nd.covers[CE]=d.img||''}
+      });
+      if(nid)PF.c=nid;CE=null;CED=null;PDIRTY=false;renderAdmin()}
+    catch(err){msg.textContent='ماتحفظش ('+(err&&err.code||err&&err.message||'خطأ')+')';b.disabled=false}}},isNew?'إنشاء القسم':'حفظ التعديل');
+  const cancel=h('button',{class:'sm',type:'button',onclick:()=>{CE=null;CED=null;PDIRTY=false;renderAdmin()}},'إلغاء');
+  return h('div',{class:'cform'},h('b',{},isNew?'قسم جديد':'تعديل القسم'),
+    h('label',{},'اسم القسم',nm),
+    h('div',{},h('b',{style:'font-size:.9rem'},'صورة الغلاف (بتظهر في الموقع)'),h('div',{class:'cvr',style:'margin-top:6px'},pv,
+      h('button',{class:'sm',type:'button',onclick:()=>fi.click()},d.img?'تغيير الغلاف':'رفع غلاف'),fi,
+      d.img?h('button',{class:'sm',type:'button',onclick:()=>{d.img='';showPv();st.textContent='الغلاف اتشال. اضغط حفظ'}},'شيل الغلاف'):null,st)),
+    h('div',{class:'acts'},save,cancel));
+}
+function catsView(pane){
+  const used=k=>(DBP||[]).filter(p=>p.c===k).length;
+  const msg=h('p',{class:'hint',role:'status',style:'margin:0'});
+  const ids=catIds();
+  pane.append(h('div',{class:'card2 pcats'},h('div',{class:'pch'},h('h3',{style:'margin:0'},'إدارة الأقسام'),
+    h('button',{class:'sm pri',type:'button',onclick:()=>{CE='new';CED={t:'',img:''};PDIRTY=true;renderAdmin();setTimeout(()=>{const i=$('cat-name');if(i){i.scrollIntoView({block:'center'});i.focus()}},60)}},'+ إنشاء قسم')),
+    h('p',{class:'hint',style:'margin:0'},'كل قسم بتعمله بنفسك. القسم بيظهر في الموقع أول ما تضيف فيه منتج ظاهر.'),msg));
+  if(CE&&CED)pane.append(catForm(msg));
+  if(!ids.length&&!CE)pane.append(h('p',{class:'empty'},'لسه مفيش أقسام. اضغط «+ إنشاء قسم» وابدأ.'));
+  ids.forEach((k,i)=>{
+    const n=used(k),c=CATS[k];
+    const ph=h('div',{class:'pcph'});ph.innerHTML=c.img?`<img class="fx ld" src="${esc(photoUrl(c.img))}" alt="">`:PIC.grid;
+    const mv=(dir)=>async()=>{try{await catSave(nd=>{const o=nd.order,a=o.indexOf(k),b=a+dir;if(a<0||b<0||b>=o.length)return;[o[a],o[b]]=[o[b],o[a]]})}catch(e){msg.textContent='الترتيب ماتحفظش'}};
+    const up=icoBtn('ed',PIC.up,'فوق',mv(-1)),dn=icoBtn('ed',PIC.down,'تحت',mv(1));
+    if(i===0)up.disabled=true;if(i===ids.length-1)dn.disabled=true;
+    const ed=icoBtn('ed',PIC.pen,'تعديل الاسم والغلاف',()=>{CE=k;CED={t:c.t,img:c.img||''};PDIRTY=true;renderAdmin();setTimeout(()=>{const x=$('cat-name');if(x){x.scrollIntoView({block:'center'});x.focus()}},60)});
+    const del=icoBtn('del',PIC.trash,'حذف القسم',e=>{const b=e.currentTarget;
+      if(n){msg.textContent='ماينفعش تمسح «'+c.t+'» لأن فيه '+ar(n)+' صنف (حتى المخفي). امسح الأصناف أو انقلها لقسم تاني الأول.';return}
+      if(b.dataset.s){catSave(nd=>{if(CATS[k].custom)nd.cats=nd.cats.filter(x=>x.id!==k);else if(!nd.gone.includes(k))nd.gone.push(k);nd.order=nd.order.filter(x=>x!==k)}).then(()=>{if(PF.c===k)PF.c='all';renderAdmin()}).catch(()=>{msg.textContent='القسم ماتمسحش'});return}
+      b.dataset.s=1;b.classList.add('arm');b.title='اضغط تاني للتأكيد';msg.textContent='اضغط على سلة المهملات تاني عشان تأكد مسح «'+c.t+'».';setTimeout(()=>{b.dataset.s='';b.classList.remove('arm');b.title='حذف القسم'},3500)});
+    pane.append(h('div',{class:'pcard'},ph,
+      h('div',{class:'pcb'},h('b',{class:'pcn'},c.t),h('div',{class:'pcw'},ar(n)+' صنف'),
+        h('div',{class:'pcm'},h('button',{class:'sm',type:'button',onclick:()=>{PV='prods';PF.c=k;renderAdmin()}},'شوف المنتجات'))),
+      h('div',{class:'pca pca2'},up,dn,ed,del)))});
+  const NM={east:'القسم الشرقي',west:'القسم الغربي',ideas:'افتكاسات ه‌نحلي'};
+  if(GONE.length)pane.append(h('div',{class:'card2'},h('b',{},'أقسام اتمسحت (ممكن ترجّعها)'),h('div',{class:'acts',style:'margin-top:8px'},...GONE.map(k=>h('button',{class:'sm',type:'button',onclick:async()=>{try{await catSave(nd=>{nd.gone=nd.gone.filter(x=>x!==k);nd.order.push(k)});renderAdmin()}catch(e){msg.textContent='ماترجعش'}}},'رجّع «'+((LAYOUT.titles&&LAYOUT.titles[k])||NM[k])+'»')))));
+}
 function adminProducts(pane){
   if(!db){pane.append(h('p',{class:'hint'},'قاعدة البيانات مش متاحة دلوقتي.'));return}
   if(!DBP)DBP=[];
   const realPane=pane;pane=h('div',{class:'pgw'});
   const catCard=h('div',{class:'card2 pcats'});
-  const catHead=h('div',{class:'pch'},h('h3',{style:'margin:0'},'الأقسام'),h('button',{class:'sm pri',type:'button',onclick:()=>{window.__lyOpen=true;renderAdmin();setTimeout(()=>{const d=document.querySelector('#pane details.card2');if(d)d.scrollIntoView({block:'center'})},60)}},'+ قسم جديد'));
+  if(!prodCats().includes(PF.c)&&PF.c!=='all'&&PF.c!=='hide')PF.c='all';
+  if(!prodCats().length&&!CE)PV='cats';
+  const seg=h('div',{class:'seg2',role:'group','aria-label':'الأقسام أو المنتجات'},...[['cats','الأقسام',PIC.grid],['prods','المنتجات',PIC.box]].map(([k,l,ic])=>{const b=h('button',{type:'button','aria-pressed':String(PV===k),onclick:()=>{if(PV===k)return;PV=k;CE=null;CED=null;PDIRTY=false;NEWP=null;renderAdmin()}});b.innerHTML=ic;b.append(l);return b}));
+  pane.append(seg);
+  if(PV==='cats'){catsView(pane);realPane.append(pane);return}
+  const catHead=h('div',{class:'pch'},h('h3',{style:'margin:0'},'تصفية بالقسم'));
   const tiles=h('div',{class:'ctiles'});
   const tile=(k,label,img,n)=>{const on=PF.c===k;const t=h('button',{class:'ctile',type:'button','aria-pressed':String(on),onclick:()=>{PF.c=k;PF.pg=1;renderAdmin()}});
     const pic=h('div',{class:'ci'});
@@ -1091,12 +1164,11 @@ function adminProducts(pane){
   prodCats().forEach(k=>tiles.append(tile(k,CATS[k].t,CATS[k].img,DBP.filter(x=>x.c===k).length)));
   tiles.append(tile('hide','المخفي',null,DBP.filter(x=>x.hidden).length));
   catCard.append(catHead,tiles);pane.append(catCard);
-  layoutEditor(pane);
   const pq=h('input',{type:'search',class:'oq',placeholder:'البحث عن منتج...',value:PF.q,'aria-label':'بحث في المنتجات'});
   pq.addEventListener('input',()=>{PF.q=pq.value;PF.pg=1;clearTimeout(pq._t);pq._t=setTimeout(()=>{renderAdmin();const n=$('pane').querySelector('.oq');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length)}},250)});
   const sw=h('label',{class:'psearch'});const si=h('span',{class:'si'});si.innerHTML=PIC.search;sw.append(si,pq);pane.append(sw);
   if(!prodCats().length)pane.append(h('p',{class:'hint',style:'margin:8px 0'},'مفيش أقسام. ضيف قسم من «إدارة الأقسام» فوق الأول، وبعدين ضيف المنتجات.'));
-  else if(PF.c!=='ideas'&&!NEWP)pane.append(h('button',{class:'sm pri',style:'width:100%;padding:12px',onclick:()=>{
+  if(!NEWP)pane.append(h('button',{class:'sm pri',style:'width:100%;padding:12px',onclick:()=>{
     NEWP={id:'p'+Date.now().toString(36),n:'',c:prodCats().includes(PF.c)?PF.c:(prodCats()[0]||'east'),i:'tray',d:'',u:'كيلو',r:100,w:80,m:5,o:(DBP||[]).length+1,hidden:false};renderAdmin();setTimeout(()=>{const n=document.querySelector('.prow.newp');if(n){n.scrollIntoView({block:'center'});const i=n.querySelector('input:not([type=file])');if(i)i.focus()}},60)
   }},'+ إضافة منتج'));
   if(!assets)pane.append(h('p',{class:'hint'},'رفع الصور متاح بس لصاحب الموقع أو المحرر.'));
@@ -1749,6 +1821,7 @@ function adminBackupTab(pane){
     block('الحسابات (المالية)','إيرادات ومصروفات وصافي','finance',finRows,finTxt,[['إيرادات',money(inc)],['مصروفات',money(out)],['الصافي',money(inc-out)]]),
     block('المخزن','الكميات وقيمة المخزون الحالية','inventory',invRows,invTxt,[['عدد الأصناف',ar(INV.length)],['قيمة المخزون',money(INV.reduce((a,i)=>a+(+i.qty||0)*(+i.cost||0),0))]]));
   pane.append(h('div',{style:'margin-top:12px'},backupCard()));
+  if(window.__owner){const w=h('div',{class:'card2',style:'margin-top:16px'});pane.append(w);adminSys(w)}
 }
 function adminTools(pane){
   if(!db){pane.append(h('p',{class:'hint'},'قاعدة البيانات مش متاحة.'));return}
@@ -1967,10 +2040,10 @@ const DEF_IDEAS=IDEAS.map(x=>({...x}));
 const replies=()=>Array.isArray(REPL)&&REPL.length?REPL:DEF_REPL;
 let LAYOUT={};
 function applyLayout(d){
-  d=d||{};LAYOUT=d;GONE=Array.isArray(d.gone)?d.gone.filter(k=>k==='east'||k==='west'||k==='ideas'):[];
-  ['east','west','ideas'].forEach(c=>{if(d.titles&&d.titles[c])CATS[c].t=d.titles[c];if(d.covers&&d.covers[c])CATS[c].img=d.covers[c]});
+  d=d||{};LAYOUT=d;GONE=Array.isArray(d.gone)?d.gone.filter(k=>k==='east'||k==='west'||k==='ideas'):[];ORDER=Array.isArray(d.order)?d.order:[];
+  ['east','west','ideas'].forEach(c=>{if(d.titles&&d.titles[c])CATS[c].t=d.titles[c];if(d.covers&&c in d.covers)CATS[c].img=d.covers[c]||''});
   Object.keys(CATS).forEach(k=>{if(CATS[k].custom)delete CATS[k]});
-  (Array.isArray(d.cats)?d.cats:[]).forEach(c=>{if(c&&c.id&&c.t&&!CATS[c.id])CATS[c.id]={t:c.t,img:c.img||CATS.east.img,custom:true}});
+  (Array.isArray(d.cats)?d.cats:[]).forEach(c=>{if(c&&c.id&&c.t&&!CATS[c.id])CATS[c.id]={t:c.t,img:c.img||'',custom:true}});
   if(Array.isArray(d.ideas))IDEAS=d.ideas;
 }
 function subExtras(){
@@ -2551,7 +2624,7 @@ adminStart();
   if(!/Mobile/.test(ua)&&innerWidth<800)L.push('❌ وضع «موقع سطح المكتب» شغال. اقفله من قائمة كروم ⋮.');
   if(!window.isSecureContext)L.push('❌ الصفحة مش HTTPS.');
   if(!document.querySelector('link[rel=manifest]'))L.push('❌ ملف manifest مش موجود في الصفحة.');
-  var pend=2;function fin(){if(--pend)return;if(!L.length)L.push('✅ الشروط كلها سليمة. لو التثبيت لسه مش بيظهر: اقفل الصفحة وافتحها تاني من كروم، استنى دقيقة، وبعدين اضغط ⋮ فوق واختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية». لو ظهرت «فتح في التطبيق» يبقى متثبت قبل كده.');put()}
+  var pend=2;function fin(){if(--pend)return;if(!L.length)L.push('✅ الشروط كلها سليمة. لو التثبيت لسه مش بيظهر: اقفل الصفحة وافتحها تاني من كروم، استنى دقيقة، وبعدين اضغط ⋮ فوق واختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية». لو ظهرت «فتح في التطبيق» يبقى متثبت قبل كده. وكمان لو عندك تطبيق ه‌نحلي أو لوحة تحكم قديمة متثبتة من قبل كده، امسحها من الموبايل (اضغط عليها مطولًا وإزالة)، وامسح بيانات الموقع من إعدادات كروم، وبعدين افتح الموقع من جديد.');put()}
   [192,512].forEach(function(n){var im=new Image();im.onload=function(){fin()};im.onerror=function(){L.push('❌ ملف الأيقونة hna-icon-'+n+'.png مش موجود أو مش بيفتح في الريبو. ارفعه.');fin()};im.src='hna-icon-'+n+'.png?'+Date.now()});
   if('serviceWorker' in navigator){pend++;navigator.serviceWorker.getRegistration().then(function(r){if(!r)L.push('❌ ملف sw.js مش متسجل. اتأكد إنه مرفوع جنب index.html.');else if(!navigator.serviceWorker.controller)L.push('⚠️ الخدمة اتسجلت دلوقتي بس. اقفل الصفحة وافتحها تاني وجرّب.');fin()}).catch(function(){fin()})}else L.push('❌ المتصفح مش بيدعم الخدمة (sw).');
   fin();
