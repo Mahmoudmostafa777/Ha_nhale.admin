@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
+<script>window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__bip=e})</script>
 <meta name="theme-color" content="#1f3c5e">
 <link rel="apple-touch-icon" href="hna-icon-192.png">
 <link rel="icon" type="image/png" href="hna-icon-192.png">
@@ -700,8 +701,8 @@ let UID=null,cat='all',mode='retail',cart={},DBP=null,S={phone:'01XXXXXXXXX',wa:
 const CARTS={retail:{},wholesale:{}};
 try{const s=JSON.parse(localStorage.getItem('henhle-cart')||'null');if(s){mode=s.mode==='wholesale'?'wholesale':'retail';if(s.carts){CARTS.retail=s.carts.retail||{};CARTS.wholesale=s.carts.wholesale||{}}else if(s.cart){CARTS[mode]=s.cart}cart=CARTS[mode]}}catch(e){}
 function save(){try{CARTS[mode]=cart;localStorage.setItem('henhle-cart',JSON.stringify({carts:CARTS,mode}))}catch(e){}}
-const prods=()=>(DBP||D).filter(p=>!p.hidden);
-const byId=id=>(DBP||D).find(p=>p.id===id);
+const prods=()=>(DBP||(db?[]:D)).filter(p=>!p.hidden);
+const byId=id=>(DBP||(db?[]:D)).find(p=>p.id===id);
 const thumb=p=>p.photo?`<img class="fx" src="${esc(photoUrl(p.photo))}" alt="${esc(p.n)}" loading="lazy" onload="this.classList.add('ld')">`:(SVG[p.i]||SVG.tray);
 
 /* splash */
@@ -1053,7 +1054,7 @@ function staffProducts(pane){
   const q=h('input',{type:'search',class:'oq',placeholder:'دوّر على منتج بالاسم',value:PF.q,'aria-label':'بحث في المنتجات'});
   const box=h('div',{});
   const draw=()=>{box.textContent='';const n=normAr(PF.q);
-    const rows=(DBP||D).filter(p=>!p.hidden&&(!n||normAr(p.n).includes(n)));
+    const rows=(DBP||(db?[]:D)).filter(p=>!p.hidden&&(!n||normAr(p.n).includes(n)));
     if(!rows.length){box.append(h('p',{class:'hint'},'مفيش منتجات.'));return}
     rows.forEach(p=>box.append(h('div',{class:'orow'},h('b',{},p.n),h('span',{class:'hint'},(CATS[p.c]?CATS[p.c].t:'')+(p.u?' · '+p.u:'')),h('span',{},'قطاعي '+money(p.r)),h('span',{},'جملة '+money(p.w)))))};
   q.addEventListener('input',()=>{PF.q=q.value;draw()});
@@ -1075,7 +1076,7 @@ const EDITP=window.__editP=window.__editP||new Set();
 function icoBtn(cls,icon,label,fn){const b=h('button',{class:'ib '+cls,type:'button','aria-label':label,title:label,onclick:fn});b.innerHTML=icon;return b}
 function adminProducts(pane){
   if(!db){pane.append(h('p',{class:'hint'},'قاعدة البيانات مش متاحة دلوقتي.'));return}
-  if(!DBP){pane.append(h('p',{class:'hint'},'المنتجات لسه ماتخزنتش. اضغط لتحميل المنتجات الأساسية وبعدها عدّل عليها.'),h('button',{class:'sm pri',onclick:async e=>{e.target.disabled=true;await seedDefaults()}},'تحميل المنتجات الأساسية'));return}
+  if(!DBP)DBP=[];
   const realPane=pane;pane=h('div',{class:'pgw'});
   const catCard=h('div',{class:'card2 pcats'});
   const catHead=h('div',{class:'pch'},h('h3',{style:'margin:0'},'الأقسام'),h('button',{class:'sm pri',type:'button',onclick:()=>{window.__lyOpen=true;renderAdmin();setTimeout(()=>{const d=document.querySelector('#pane details.card2');if(d)d.scrollIntoView({block:'center'})},60)}},'+ قسم جديد'));
@@ -2367,7 +2368,7 @@ async function boot(){
     db=mkDb();
     assets=(isAdmin&&window.__owner)?{upload:async(blob)=>{const name='p-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)+'.jpg';const{error}=await sb.storage.from('photos').upload(name,blob,{contentType:blob.type||'image/jpeg'});if(error)throw error;const url=sb.storage.from('photos').getPublicUrl(name).data.publicUrl;return{id:url,url}}}:null;
     db.collection('products').onSnapshot(s=>{
-      if(s.docs.length)DBP=s.docs.map(x=>({id:x.id,...x.data()})).sort((a,b)=>(a.o||0)-(b.o||0));else DBP=null;
+      DBP=s.docs.map(x=>({id:x.id,...x.data()})).sort((a,b)=>(a.o||0)-(b.o||0));
       renderGrid();renderCart();if(adminOpen&&(tab==='p'||tab==='ov')&&!($('pane').contains(document.activeElement)&&/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)))renderAdmin()},()=>{});
     db.doc('settings/site').onSnapshot(s=>{if(s.exists)S={...DEF,...S,...s.data()};renderFoot();renderSite();renderCart();if(adminOpen&&(tab==='ov')&&!($('pane').contains(document.activeElement)&&/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)))renderAdmin()},()=>{});
     subExtras();
@@ -2525,20 +2526,39 @@ adminStart();
 </style>
 <script>
 (function(){
- try{if('serviceWorker' in navigator&&/^https?:/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(function(){})}catch(e){}
+ try{if('serviceWorker' in navigator&&/^https?:/.test(location.protocol))navigator.serviceWorker.register('sw.js').then(function(reg){var had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',function(){if(!had){had=true;return}if(document.getElementById('updBar'))return;var b=document.createElement('div');b.id='updBar';b.setAttribute('style','position:fixed;top:0;left:0;right:0;z-index:99999;background:#d9b25a;color:#0b2242;padding:10px 14px;font:600 14px system-ui,sans-serif;direction:rtl;display:flex;gap:10px;align-items:center;justify-content:center');var t=document.createElement('span');t.textContent='فيه نسخة جديدة من الموقع';var x=document.createElement('button');x.type='button';x.textContent='تحديث الآن';x.setAttribute('style','padding:6px 14px;border-radius:10px;border:0;background:#0b2242;color:#fff;font:inherit');x.onclick=function(){location.reload()};b.append(t,x);document.body.append(b)});document.addEventListener('visibilitychange',function(){if(!document.hidden)reg.update().catch(function(){})})}).catch(function(){})}catch(e){}
  var btn=document.getElementById('installBtn');if(!btn)return;
  var wrap=document.getElementById('instw');
  if(matchMedia('(display-mode: standalone)').matches||navigator.standalone===true)return;
  var ev=null;
  function show(){btn.hidden=false;if(wrap)wrap.hidden=false}
  function hide(){btn.hidden=true;if(wrap)wrap.hidden=true}
+ if(window.__bip){ev=window.__bip;show()}
  window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();ev=e;show()});
  window.addEventListener('appinstalled',function(){hide();ev=null});
  var ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
  if(ios)show();else setTimeout(show,2500);
+
+ function diag(ios){
+  var old=document.getElementById('instDiag');if(old){old.remove();return}
+  var L=[],ua=navigator.userAgent,box=document.createElement('div');box.id='instDiag';
+  box.setAttribute('style','position:fixed;left:12px;right:12px;bottom:76px;z-index:99999;background:#fff;color:#1f3c5e;border:2px solid #1f3c5e;border-radius:14px;padding:14px;font:14px/1.7 system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.35);direction:rtl;max-height:60vh;overflow:auto');
+  function put(){box.textContent='';var h=document.createElement('b');h.textContent='ليه التثبيت مش ظاهر؟';box.append(h);L.forEach(function(t){var p=document.createElement('div');p.textContent=t;box.append(p)});var c=document.createElement('button');c.type='button';c.textContent='إغلاق';c.setAttribute('style','margin-top:8px;padding:6px 16px;border-radius:10px;border:1px solid #1f3c5e;background:#1f3c5e;color:#fff');c.onclick=function(){box.remove()};box.append(c)}
+  document.body.append(box);
+  if(ios){L.push('على الآيفون: افتح الموقع من سفاري، اضغط زرار المشاركة، ثم «إضافة إلى الشاشة الرئيسية».');put();return}
+  if(/FBAN|FBAV|Instagram|WhatsApp|Snapchat|TikTok|Line\/|; wv\)/i.test(ua))L.push('❌ إنت فاتح الموقع من جوه تطبيق (واتساب أو فيسبوك...). انسخ الرابط وافتحه في كروم نفسه.');
+  else if(!/Chrome\//.test(ua)||/EdgA|OPR|SamsungBrowser|Firefox|DuckDuckGo/i.test(ua))L.push('❌ المتصفح ده مش كروم. افتح الموقع في Google Chrome.');
+  if(!/Mobile/.test(ua)&&innerWidth<800)L.push('❌ وضع «موقع سطح المكتب» شغال. اقفله من قائمة كروم ⋮.');
+  if(!window.isSecureContext)L.push('❌ الصفحة مش HTTPS.');
+  if(!document.querySelector('link[rel=manifest]'))L.push('❌ ملف manifest مش موجود في الصفحة.');
+  var pend=2;function fin(){if(--pend)return;if(!L.length)L.push('✅ الشروط كلها سليمة. لو التثبيت لسه مش بيظهر: اقفل الصفحة وافتحها تاني من كروم، استنى دقيقة، وبعدين اضغط ⋮ فوق واختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية». لو ظهرت «فتح في التطبيق» يبقى متثبت قبل كده.');put()}
+  [192,512].forEach(function(n){var im=new Image();im.onload=function(){fin()};im.onerror=function(){L.push('❌ ملف الأيقونة hna-icon-'+n+'.png مش موجود أو مش بيفتح في الريبو. ارفعه.');fin()};im.src='hna-icon-'+n+'.png?'+Date.now()});
+  if('serviceWorker' in navigator){pend++;navigator.serviceWorker.getRegistration().then(function(r){if(!r)L.push('❌ ملف sw.js مش متسجل. اتأكد إنه مرفوع جنب index.html.');else if(!navigator.serviceWorker.controller)L.push('⚠️ الخدمة اتسجلت دلوقتي بس. اقفل الصفحة وافتحها تاني وجرّب.');fin()}).catch(function(){fin()})}else L.push('❌ المتصفح مش بيدعم الخدمة (sw).');
+  fin();
+ }
  btn.addEventListener('click',async function(){
   if(ev){ev.prompt();try{await ev.userChoice}catch(e){}ev=null;hide();return}
-  if(typeof toast==='function')toast(ios?'اضغط زرار المشاركة ثم "إضافة إلى الشاشة الرئيسية"':'اضغط على النقط التلاتة فوق في المتصفح ثم "تثبيت التطبيق" أو "إضافة إلى الشاشة الرئيسية"');
+  diag(ios);
  });
 })();
 </script>
